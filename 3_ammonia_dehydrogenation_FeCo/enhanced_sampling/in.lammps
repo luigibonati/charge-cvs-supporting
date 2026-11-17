@@ -1,0 +1,54 @@
+# == SETUP ==
+log		log.lammps append
+atom_style	atomic
+units		metal
+boundary	p p f
+newton		on
+atom_modify map yes
+
+# == DATA ==
+read_data	data.lammps
+mass		1 58.933194 #Co
+mass		2 55.845000 #Fe
+mass		3 14.007000 #N
+mass		4 2.016000 #H
+
+group free_atoms id 5 6 7 8 9 10 15 16 17 18 19 20 25 26 27 28 29 30 35 36 37 38 39 40 45 46 47 48 49 50 55 56 57 58 59 60 65 66 67 68 69 70 75 76 77 78 79 80 85 86 87 88 89 90 95 96 97 98 99 100 105 106 107 108 109 110 115 116 117 118 119 120 121 122 123 124
+group fixed_atoms subtract all free_atoms
+group nitrogen type 3
+
+
+# == INTERACTIONS ==
+pair_style	mace no_domain_decomposition
+pair_coeff	* * ../models/model-lammps_charge.pt Co Fe N H
+
+timestep	0.0005
+
+# == MINIMIZATION ==
+fix fix_min fixed_atoms setforce 0.0 0.0 0.0
+minimize	0 0.0001 1000 10000
+unfix fix_min
+
+# == OUTPUT ==
+thermo		50
+thermo_style	custom step temp press ke pe etotal vol pxx pyy pzz pxy pxz pyz
+thermo_modify	flush yes format float %23.16g
+dump		dump_all all custom 50 traj.lammps id type element x y z vx vy vz fx fy fz q
+dump_modify	dump_all format float %12.8f append yes element Co Fe N H
+restart		50 lmp.restart lmp2.restart
+
+# == NVT PRODUCTION ==
+reset_timestep	0
+velocity	free_atoms create 300 123 dist gaussian
+velocity	fixed_atoms create 700 123 dist gaussian
+fix		fix_plumed all plumed plumedfile plumed.dat outfile log.plumed
+fix		fix_nve free_atoms nve
+fix		fix_temp free_atoms temp/csvr 700 700 0.01 123
+fix		fix_wall nitrogen wall/reflect zhi 11.0 
+run		2000
+unfix		fix_plumed
+unfix		fix_nve
+unfix		fix_temp
+unfix		fix_wall
+write_data	final.lammpsdata
+write_restart	final.restart
